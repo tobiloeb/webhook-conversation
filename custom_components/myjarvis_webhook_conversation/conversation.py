@@ -25,7 +25,12 @@ from homeassistant.helpers import (
 from homeassistant.helpers import (
     entity_registry as er,
 )
-from homeassistant.helpers import floor_registry as fr
+from homeassistant.helpers import (
+    floor_registry as fr,
+)
+from homeassistant.helpers import (
+    llm as llm_helpers,
+)
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.util import dt as dt_util
 
@@ -220,7 +225,9 @@ class WebhookConversationEntity(
 
     async def _transform_webhook_stream(
         self, payload: WebhookConversationPayload
-    ) -> AsyncIterator[conversation.AssistantContentDeltaDict]:
+    ) -> AsyncIterator[
+        conversation.AssistantContentDeltaDict | conversation.ToolResultContentDeltaDict
+    ]:
         """Transform webhook streaming content into HA format."""
         yield {"role": "assistant"}
 
@@ -229,11 +236,47 @@ class WebhookConversationEntity(
             if chunk_data.get("type") == "item" and "content" in chunk_data:
                 yield {"content": chunk_data["content"]}
             elif chunk_data.get("type") == "tool_calls":
-                # Tool-Calls werden nicht mehr an HA zurückgespielt (Review S1).
-                _LOGGER.warning(
-                    "Ignoring tool_calls in webhook response; HA tool execution "
-                    "via webhook is disabled (use the backend MCP tools instead)"
-                )
+                # Tool-Calls im ChatLog historisieren, aber nicht ausführen
+                # (external=True — Fakt 2/3 des Rechercheberichts). Die
+                # Ausführung läuft ausschließlich über die MCP-Tools des
+                # Backends (Review S1).
+                tool_calls = [
+                    llm_helpers.ToolInput(
+                        id=tool_call.get("id", ""),
+                        tool_name=tool_call.get("name", ""),
+                        tool_args=tool_call.get("arguments") or {},
+                        external=True,
+                    )
+                    for tool_call in chunk_data.get("tool_calls", [])
+                ]
+                if tool_calls:
+                    yield {"tool_calls": tool_calls}
+            elif chunk_data.get("type") == "tool_result":
+                # Vollständiges JSON-Ergebnis als llm.ToolResult im ChatLog
+                # ablegen (strands-/HA-Default: komplettes Ergebnis).
+                content = chunk_data.get("content")
+                data: Any
+                if isinstance(content, list) and len(content) == 1 and isinstance(content[0], dict):
+                    if "json" in content[0]:
+                        data = content[0]["json"]
+                    elif "text" in content[0]:
+                        data = {"text": content[0]["text"]}
+                    else:
+                        data = {"content": content}
+                elif isinstance(content, dict):
+                    data = content
+                else:
+                    # llm.ToolResult.data ist ein JsonObjectType — Skalare
+                    # und Listen werden als {"text"/"content": ...} verpackt.
+                    data = {"text": content} if isinstance(content, str) else {"content": content}
+                if not isinstance(data, dict):
+                    data = {"content": data}
+                yield {
+                    "role": "tool_result",
+                    "tool_call_id": chunk_data.get("tool_call_id", ""),
+                    "tool_name": chunk_data.get("tool_name", ""),
+                    "result": llm_helpers.ToolResult(data=data),
+                }
 
     def _get_exposed_entities(self) -> list[dict[str, Any]]:
         states = [

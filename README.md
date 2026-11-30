@@ -142,6 +142,23 @@ Die Profile-Auswahl (`GET /api/profiles`) und der TTS-Stimmen-Katalog (`GET /api
     {
       "role": "assistant|system|tool_result|user",
       "content": "message content"
+    },
+    {
+      "role": "assistant",
+      "content": "",
+      "tool_calls": [
+        {
+          "id": "toolu_123",
+          "name": "get_weather",
+          "arguments": {"city": "Berlin"}
+        }
+      ]
+    },
+    {
+      "role": "tool_result",
+      "content": "{\"temp\": 20}",
+      "tool_call_id": "toolu_123",
+      "tool_name": "get_weather"
     }
   ],
   "query": "latest user message",
@@ -152,6 +169,8 @@ Die Profile-Auswahl (`GET /api/profiles`) und der TTS-Stimmen-Katalog (`GET /api
 ```
 
 > `exposed_entities` enthält die Hausstruktur der exponierten Entities (Etagen → Räume → Geräte, inkl. Aliases) als serialisierte JSON-Struktur.
+>
+> **tool_calls / tool_result:** Die HA-ChatLog-Historie liefert Tool-Aufrufe und ihre Ergebnisse mit. `tool_calls` steht auf `assistant`-Nachrichten (`id`, `name`, `arguments`), `tool_call_id`/`tool_name` auf `tool_result`-Nachrichten (`content` = serialisiertes Ergebnis als JSON-String). Das Backend mappt beides auf das strands-Format und gibt die Tool-Details in Folge-Turns wieder an den Agenten weiter. Zurückgeschriebene Tool-Calls werden in HA mit `external=True` historisiert — HA führt sie niemals aus, die Ausführung läuft ausschließlich über die MCP-Tools des Backends.
 
 ##### Zusätzliche Felder für **AI tasks**
 
