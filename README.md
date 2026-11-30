@@ -93,7 +93,7 @@ After the integration is added, you'll see the "Webhook Conversation for MyJarvi
 3. **Add TTS (Text-to-Speech)**: Click the **"Add Entry"** button on the integration page and select **"TTS"** to create a new text-to-speech service. Configure it with:
    - **Webhook URL**: The URL of the my-jarvis TTS endpoint, e.g. `http://<myjarvis-host>:8001/api/tts`
    - **Supported Languages**: List of language codes the TTS service supports
-   - **Voice**: Dropdown with all voices offered by the backend (`GET /api/tts/voices`), labeled with provider and voice name (e.g. "Gemini – Charon"). The backend maps the selected voice to the correct provider, model and voice.
+   - **Voice**: Dropdown with all voices offered by the backend (`GET /api/tts/voices`), labeled with provider and voice name (e.g. "Gemini – Charon"). Required — the backend rejects TTS requests without a `voice_id`. The backend maps the selected voice to the correct provider, model and voice.
    - **Timeout**: The timeout in seconds for waiting for audio response (default: 30 seconds, range: 1-300 seconds)
    - **Authentication**: Optional HTTP basic authentication for securing the endpoint
 
@@ -207,7 +207,7 @@ Die Profile-Auswahl (`GET /api/profiles`) und der TTS-Stimmen-Katalog (`GET /api
 >
 > For **AI tasks**: The `binary_objects` field is only included when attachments are present in the AI task. The `structure` field is only included when a JSON schema is provided by the action call. The `task_name` field is only included when provided by the action call. Each attachment is converted to base64 format and includes metadata such as filename, file path, and MIME type. The `profile` field is sent here as well and determines the system prompt used for the task.
 >
-> **For TTS**: The `voice_id` field contains the selected voice identifier from the backend catalog (see `GET /api/tts/voices`) and is always sent. The legacy `voice` field is only sent by older configurations. The `whisper` field (boolean) is `true` when the user whispered at a voice satellite (hassmic sensor) or `tts.speak` was called with `options: {"whisper": true}`. The webhook should return audio data with an appropriate Content-Type header (e.g., "audio/wav" or "audio/mp3").
+> **For TTS**: The `voice_id` field contains the selected voice identifier from the backend catalog (see `GET /api/tts/voices`) and is **required** — the backend rejects requests without it. The `whisper` field (boolean) is `true` when the user whispered at a voice satellite (hassmic sensor) or `tts.speak` was called with `options: {"whisper": true}`. The webhook should return audio data with an appropriate Content-Type header (e.g., "audio/wav" or "audio/mp3").
 >
 > For **STT** via http/https: The audio data is automatically converted to the appropriate format and encoded as base64. The `conversation_id` field is included when the STT request is part of a voice pipeline run, allowing you to correlate STT requests with their corresponding conversation calls. The endpoint should return a JSON response with the transcribed text in the configured output field (default: "output").
 >
@@ -380,7 +380,7 @@ Once configured, your STT service will appear in Home Assistant's STT service li
 
 ## Text-to-Speech (TTS) Support
 
-The integration synthesizes speech via my-jarvis. The backend maps the selected `voice_id` to the configured provider (Gemini, ElevenLabs, Microsoft, Mistral, or a local OpenAI-compatible TTS server) and returns the audio.
+The integration synthesizes speech via my-jarvis. The backend maps the selected `voice_id` to the configured provider (Gemini, ElevenLabs, or Microsoft) and returns the audio.
 
 ### How TTS Works
 
@@ -397,7 +397,7 @@ When adding a TTS subentry, you can configure:
 
 - **Webhook URL**: The endpoint handling TTS synthesis requests (`http://<myjarvis-host>:8001/api/tts`)
 - **Supported Languages**: List of language codes your TTS service supports (e.g., "en-US", "de-DE", "fr-FR")
-- **Voice**: The voice to use, selected from a dropdown fetched from the backend's `GET /api/tts/voices` endpoint. Each TTS subentry can use a different voice — add multiple TTS subentries to use different voices in different voice pipelines.
+- **Voice**: Required. The voice to use, selected from a dropdown fetched from the backend's `GET /api/tts/voices` endpoint. Each TTS subentry can use a different voice — add multiple TTS subentries to use different voices in different voice pipelines.
 - **Timeout**: How long to wait for audio generation (default: 30 seconds)
 - **Authentication**: HTTP basic authentication for securing the endpoint
 
@@ -409,11 +409,14 @@ The endpoint will receive POST requests with this JSON payload:
 {
   "text": "Hello, this is the text to be synthesized",
   "language": "en-US",
-  "voice": "optional_voice_name",
-  "voice_id": "optional_voice_id_from_catalog",
+  "voice_id": "voice_id_from_catalog",
   "whisper": false
 }
 ```
+
+`voice_id` is required: it is selected from the backend's voice catalog
+(`GET /api/tts/voices`) in the TTS subentry configuration and always sent.
+The backend rejects requests without a `voice_id` (no default voice).
 
 ### Whisper Mode
 

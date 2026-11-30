@@ -80,8 +80,9 @@ class WebhookTTSRequestPayload(TypedDict):
 
     text: str
     language: str
-    voice: NotRequired[str]
-    voice_id: NotRequired[str]
+    # Stimmen-ID aus dem Backend-Katalog (GET /api/tts/voices). Pflicht —
+    # das Backend lehnt Requests ohne voice_id ab (kein Default).
+    voice_id: str
     # True = Antwort flüstern (via conversation_id-Store aus dem hassmic-Sensor
     # bzw. explizite tts.speak-Option "whisper").
     whisper: NotRequired[bool]

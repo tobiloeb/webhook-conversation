@@ -73,19 +73,24 @@ class WebhookConversationTextToSpeechEntity(
         self._attr_supported_languages = supported_languages
         self._attr_default_language = supported_languages[0]
 
-        # Neue Subentries speichern genau eine voice_id; alte Konfigurationen
-        # mit Freitext-Liste (CONF_VOICES) werden weiterhin unterstützt.
+        # voice_id ist Pflicht: Neue Subentries speichern genau eine voice_id;
+        # alte Konfigurationen mit Freitext-Liste (CONF_VOICES) werden über
+        # den Config-Flow auf die Pflicht-Auswahl migriert.
         voice_id: str | None = subentry.data.get(CONF_VOICE)
         if voice_id is None and (legacy := subentry.data.get(CONF_VOICES)):
             voice_id = legacy[0] if isinstance(legacy, list) else str(legacy)
+        if not voice_id:
+            raise HomeAssistantError(
+                "TTS-Konfiguration ohne voice_id — bitte die Stimme im "
+                "Konfigurationsdialog neu wählen (Pflichtfeld)."
+            )
 
-        self._voice_id = voice_id
+        self._voice_id: str = voice_id
         # "whisper" ist immer supported, damit tts.speak/Automationen und
         # Satelliten-tts_options den Key setzen können (sonst lehnt
         # process_options ihn als invalid ab).
         self._attr_supported_options = [ATTR_VOICE, ATTR_WHISPER]
-        if voice_id:
-            self._voices = [Voice(voice_id, voice_id)]
+        self._voices = [Voice(voice_id, voice_id)]
 
     @callback
     def async_get_supported_voices(self, language: str) -> list[Voice] | None:
@@ -138,11 +143,6 @@ class WebhookConversationTextToSpeechEntity(
         client_timeout = aiohttp.ClientTimeout(total=timeout)
         headers = self._get_auth_headers()
 
-        payload: WebhookTTSRequestPayload = {
-            "text": message,
-            "language": language,
-        }
-
         # Whisper strikt fail-closed: Explizite tts.speak-Option gewinnt immer
         # gegenüber dem Store (Key IMMER prüfen — bool("false") ist True, daher
         # nur echte Bools akzeptieren). Ohne explizite Option wird das Flag
@@ -154,7 +154,16 @@ class WebhookConversationTextToSpeechEntity(
             whisper = options[ATTR_WHISPER] is True
         else:
             whisper = self._whisper_from_session()
-        payload["whisper"] = whisper
+
+        # Die Stimmen-ID ist Pflicht (beim Entity-Aufbau erzwungen) und wird
+        # direkt an das Backend gesendet; dieses mapped sie hart auf Vendor,
+        # Modell und Provider-Stimme.
+        payload: WebhookTTSRequestPayload = {
+            "text": message,
+            "language": language,
+            "voice_id": self._voice_id,
+            "whisper": whisper,
+        }
 
         if whisper:
             # M1 (Review): Im Pipeline-Pfad kann der HA-TTS-Cache normale und
@@ -165,11 +174,6 @@ class WebhookConversationTextToSpeechEntity(
                 "Whisper-Ausgabe angefordert (explizite Option=%s)",
                 ATTR_WHISPER in options,
             )
-
-        # Die Stimmen-ID wird direkt an das Backend gesendet; dieses mapped
-        # sie harte auf Vendor, Modell und Provider-Stimme.
-        if self._voice_id:
-            payload["voice_id"] = self._voice_id
 
         async with session.post(
             self._webhook_url,

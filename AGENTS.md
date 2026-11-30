@@ -34,7 +34,7 @@ Dort implementieren `src/jarvis_agent/server.py` die Ziel-Endpoints `/ws/audio` 
 - Transkript steht im Antwortfeld `output_field`.
 
 ### 3. TTS (`tts.py`)
-- POST `WebhookTTSRequestPayload` `{text, language, voice, voice_id, whisper}`.
+- POST `WebhookTTSRequestPayload` `{text, language, voice_id, whisper}` (`voice_id` Pflicht).
 - Antwort: **rohe Audio-Bytes**, `Content-Type` muss `wav` oder `mp3` sein — sonst Fehler.
 - **Whisper-Modus** (`whisper: true` = echtes Flüstern): Das Flag kommt entweder
   explizit aus `tts.speak` (`options: {"whisper": true}`) oder aus dem

@@ -32,7 +32,7 @@ Lokal unter `C:\Users\Tobias\repos\my-jarvis` (GitHub: `tobiloeb/my-jarvis`). Fa
 
 - `POST /api/agent/prompt` — LLM-Agent (Conversation), Antwort als JSON oder JSON-Lines-Stream (`{"type":"item","content":...}`)
 - `ws://.../ws/audio` — STT: erst Metadaten-JSON, dann Binary-Audio-Chunks, dann `{"type":"eof"}`; Antwort als JSON mit Transkript
-- `POST /api/tts` — TTS: JSON `{text, language, voice, voice_id}` → komplette Audio-Bytes (aktuell mp3, `Content-Type: audio/mp3`)
+- `POST /api/tts` — TTS: JSON `{text, language, voice_id}` (`voice_id` Pflicht) → komplette Audio-Bytes (aktuell mp3, `Content-Type: audio/mp3`)
 
 ### 1.3 Die Voice-Satelliten
 
@@ -78,7 +78,7 @@ Die HA-Voice-Pipeline kann intern bereits genau dieses textseitige Streaming (Be
 | STT-Dual-Modus (http/ws) | **vorhanden**: `ws://`-Präfix-Check, Metadaten-JSON → Bytes → `{"type":"eof"}`, sonst POST | `stt.py:157-265` |
 | TTS-HTTP-POST | **vorhanden**: `async_get_tts_audio` sendet `{text, language, voice_id}`, erwartet komplette Bytes + `Content-Type: audio/{wav,mp3}` | `tts.py:99-141` |
 | TTS-Streaming (WS) | **fehlt** — `async_stream_tts_audio` nicht implementiert | — |
-| TTS-Payload-Typen | nur `WebhookTTSRequestPayload` (`text, language, voice, voice_id`) | `models.py` |
+| TTS-Payload-Typen | nur `WebhookTTSRequestPayload` (`text, language, voice_id`) | `models.py` |
 
 ### 3.2 my-jarvis
 
@@ -186,7 +186,7 @@ Es gibt keinen „komplettes Ergebnis abwarten"-Block mehr, außerhalb der unver
 **Konkrete Kompatibilitäts-Anforderungen:**
 
 1. **Kein Config-Schema-Wandel:** `CONF_VOICE`/`CONF_VOICES`, `CONF_TIMEOUT`, `CONF_SUPPORTED_LANGUUAGEN`, Basic-Auth-Einstellungen gelten für beide Modi unverändert. Bestehende Config-Entries laufen ohne Migration.
-2. **POST-Payload unverändert:** Bei http://-URLs wird weiterhin `WebhookTTSRequestPayload` (`text, language, voice, voice_id`) gesendet und weiterhin `Content-Type: audio/{wav,mp3}` + komplette Bytes erwartet. Ein älteres my-jarvis mit nur `POST /api/tts` funktioniert weiterhin gegen eine http://-konfigurierte Integration.
+2. **POST-Payload unverändert:** Bei http://-URLs wird weiterhin `WebhookTTSRequestPayload` (`text, language, voice_id`) gesendet und weiterhin `Content-Type: audio/{wav,mp3}` + komplette Bytes erwartet. Ein älteres my-jarvis mit nur `POST /api/tts` funktioniert weiterhin gegen eine http://-konfigurierte Integration.
 3. **WS ist opt-in:** Wer das Feature will, ändert (oder ergänzt) die TTS-Webhook-URL auf `ws(s)://.../ws/tts`. Ein my-jarvis *ohne* `/ws/tts`-Endpoint meldet beim Handshake einen Fehler (404/Refused) — die Integration wirft `HomeAssistantError` wie bei jedem TTS-Ausfall; kein Systembruch.
 4. **Haftungsabgrenzung `async_supports_streaming_input`:** Da HAs Default diese Methode klassenweit ableitet („`async_stream_tts_audio` überschrieben?"), **muss** unsere Entity die Methode explizit überschreiben und URL-abhängig `True`/`False` liefern (Abschnitt 7, T2). Ohne dieses Override würde HA bei http://-URLs fälschlich `tts_start_streaming` senden — Verhaltensänderung, die vermieden werden muss.
 5. **Rückwärtskompatibles Backend:** my-jarvis behält `POST /api/tts` **zusätzlich** zum neuen WS-Endpoint (kein Entfernen, kein Breaking Change für andere Clients).
