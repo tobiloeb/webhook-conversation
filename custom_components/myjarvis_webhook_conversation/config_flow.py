@@ -23,10 +23,7 @@ from homeassistant.helpers.selector import (
     SelectSelector,
     SelectSelectorConfig,
     SelectSelectorMode,
-    TextSelector,
-    TextSelectorConfig,
 )
-from homeassistant.util import language as language_util
 
 from .const import (
     CONF_AUTH_TYPE,
@@ -35,7 +32,6 @@ from .const import (
     CONF_OUTPUT_FIELD,
     CONF_PASSWORD,
     CONF_PROFILE,
-    CONF_SUPPORTED_LANGUAGES,
     CONF_TIMEOUT,
     CONF_USERNAME,
     CONF_VOICE,
@@ -48,7 +44,6 @@ from .const import (
     DEFAULT_OUTPUT_FIELD,
     DEFAULT_PROFILE,
     DEFAULT_STT_NAME,
-    DEFAULT_SUPPORTED_LANGUAGES,
     DEFAULT_TIMEOUT,
     DEFAULT_TTS_NAME,
     DOMAIN,
@@ -235,23 +230,10 @@ def _get_subentry_schema(
             }
         )
     elif subentry_type in ("tts", "stt"):
-        default_languages = options.get(
-            CONF_SUPPORTED_LANGUAGES, DEFAULT_SUPPORTED_LANGUAGES
-        )
-
-        schema_dict.update(
-            {
-                vol.Required(
-                    CONF_SUPPORTED_LANGUAGES,
-                    description={"suggested_value": default_languages},
-                    default=default_languages,
-                ): TextSelector(
-                    TextSelectorConfig(
-                        multiple=True,
-                    )
-                ),
-            }
-        )
+        # Kein Sprach-Feld mehr im Dialog: Das Backend ist ausschließlich
+        # deutschsprachig (STT de-DE, TTS-Stimmen nur Deutsch). Wir setzen
+        # die Sprache hart auf ["de-DE"], um Fehlkonfigurationen auszuschließen.
+        pass
 
         # TTS-spezifische Konfiguration: Die Stimme wird in einem zweiten
         # Schritt (async_step_select_voice) gewählt, sobald die Webhook-URL
@@ -385,20 +367,8 @@ class WebhookSubentryFlowHandler(ConfigSubentryFlow):
             _LOGGER.error("Invalid webhook URL: %s", webhook_url)
             errors["base"] = "invalid_webhook_url"
 
-        if self._subentry_type in ("tts", "stt"):
-            if not (supported_languages := user_input.get(CONF_SUPPORTED_LANGUAGES)):
-                errors[CONF_SUPPORTED_LANGUAGES] = "no_languages_specified"
-
-            for language_code in cast(list[str], supported_languages):
-                if not (language_code := language_code.strip()):
-                    errors[CONF_SUPPORTED_LANGUAGES] = "invalid_language_code"
-                    break
-
-                try:
-                    language_util.Dialect.parse(language_code)
-                except (ValueError, AttributeError):
-                    errors[CONF_SUPPORTED_LANGUAGES] = "invalid_language_code"
-                    break
+        # Sprach-Validierung entfällt: Die Sprache ist nicht mehr konfigurierbar
+        # (hart auf de-DE gesetzt).
 
         if errors:
             return self.async_show_form(

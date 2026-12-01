@@ -21,9 +21,9 @@ from homeassistant.helpers.chat_session import current_session
 
 from .const import (
     CONF_OUTPUT_FIELD,
-    CONF_SUPPORTED_LANGUAGES,
     CONF_TIMEOUT,
     DEFAULT_OUTPUT_FIELD,
+    DEFAULT_SUPPORTED_LANGUAGES,
     DEFAULT_TIMEOUT,
 )
 from .entity import WebhookConversationBaseEntity
@@ -93,7 +93,7 @@ class WebhookConversationSTTEntity(
             else subentry.title
         )
 
-        supported_languages: list[str] = subentry.data[CONF_SUPPORTED_LANGUAGES]
+        supported_languages: list[str] = DEFAULT_SUPPORTED_LANGUAGES
         self._supported_languages = supported_languages
 
     @property

@@ -20,10 +20,10 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import (
-    CONF_SUPPORTED_LANGUAGES,
     CONF_TIMEOUT,
     CONF_VOICE,
     CONF_VOICES,
+    DEFAULT_SUPPORTED_LANGUAGES,
     DEFAULT_TIMEOUT,
     DOMAIN,
 )
@@ -69,7 +69,7 @@ class WebhookConversationTextToSpeechEntity(
             else subentry.title
         )
 
-        supported_languages: list[str] = subentry.data[CONF_SUPPORTED_LANGUAGES]
+        supported_languages: list[str] = DEFAULT_SUPPORTED_LANGUAGES
         self._attr_supported_languages = supported_languages
         self._attr_default_language = supported_languages[0]
 

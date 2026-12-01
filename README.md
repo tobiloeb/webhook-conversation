@@ -91,7 +91,6 @@ After the integration is added, you'll see the "Webhook Conversation for MyJarvi
 
 3. **Add TTS (Text-to-Speech)**: Click the **"Add Entry"** button on the integration page and select **"TTS"** to create a new text-to-speech service. Configure it with:
    - **Webhook URL**: The URL of the my-jarvis TTS endpoint, e.g. `http://<myjarvis-host>:8001/api/tts`
-   - **Supported Languages**: List of language codes the TTS service supports
    - **Voice**: Dropdown with all voices offered by the backend (`GET /api/tts/voices`), labeled with provider and voice name (e.g. "Gemini – Charon"). Required — the backend rejects TTS requests without a `voice_id`. The backend maps the selected voice to the correct provider, model and voice.
    - **Timeout**: The timeout in seconds for waiting for audio response (default: 30 seconds, range: 1-300 seconds)
    - **Authentication**: Optional HTTP basic authentication for securing the endpoint
@@ -99,7 +98,6 @@ After the integration is added, you'll see the "Webhook Conversation for MyJarvi
 4. **Add STT (Speech-to-Text)**: Click the **"Add Entry"** button on the integration page and select **"STT"** to create a new speech-to-text service. Configure it with:
    - **Webhook URL**: The URL of the my-jarvis audio endpoint, e.g. `ws://<myjarvis-host>:8001/ws/audio` (WebSocket streaming) or an HTTP endpoint for the non-streaming fallback
    - **Timeout**: The timeout in seconds for waiting for transcription response (default: 30 seconds, range: 1-300 seconds)
-   - **Supported Languages**: List of supported language codes (e.g., "en-US", "de-DE", "fr-FR")
    - **Output Field**: The field name in the response containing the transcribed text (default: "output")
    - **Authentication**: Optional HTTP basic authentication for securing the endpoint
 
@@ -197,12 +195,12 @@ die `instructions` des Tasks landen im `query`-Feld.
     "mime_type": "audio/wav",
     "data": "base64_encoded_audio_content"
   },
-  "language": "en-US"
+  "language": "de-DE"
 }
 ```
 
 > [!NOTE]
-> For **conversations**: The `device_id` and `device_info` fields are only set when the conversation was initiated via a voice satellite. The `language` field contains the language code (e.g., "de-DE") configured for the conversation. The `agent_id` field contains the entity ID of the conversation agent. The `area` field contains the name of the room the request originated from (voice satellite), if known. The `profile` field contains the conversation profile ID selected in the configuration (e.g. "default"); the system prompt is loaded from the backend profile — there is no `system_prompt` field in the payload.
+> For **conversations**: The `device_id` and `device_info` fields are only set when the conversation was initiated via a voice satellite. The `language` field contains the language code — always `"de-DE"`, the integration is fixed to German. The `agent_id` field contains the entity ID of the conversation agent. The `area` field contains the name of the room the request originated from (voice satellite), if known. The `profile` field contains the conversation profile ID selected in the configuration (e.g. "default"); the system prompt is loaded from the backend profile — there is no `system_prompt` field in the payload.
 >
 > For **AI tasks**: The `instructions` of the task are sent in the `query` field. **Structured output (`structure`) and attachments (`binary_objects`) are not supported** — the response is always free text, and attachments are not forwarded to the backend. The `profile` field is sent here as well and determines the system prompt used for the task.
 >
@@ -323,10 +321,11 @@ When configured, the STT service:
 When adding an STT subentry, you can configure:
 
 - **Webhook URL**: The endpoint handling transcription requests — `ws://<myjarvis-host>:8001/ws/audio` for streaming, or an HTTP URL for the non-streaming fallback
-- **Supported Languages**: List of language codes your STT service supports (e.g., "en-US", "de-DE", "fr-FR")
 - **Output Field**: The field name in the response containing the transcribed text (default: "output")
 - **Timeout**: How long to wait for transcription (default: 30 seconds)
 - **Authentication**: HTTP basic authentication for securing the endpoint
+
+The STT service is fixed to German (`de-DE`) — the backend does not support other languages.
 
 ### STT Request Format (HTTP fallback)
 
@@ -340,7 +339,7 @@ The endpoint will receive POST requests with this JSON payload:
     "mime_type": "audio/wav",
     "data": "base64_encoded_audio_content"
   },
-  "language": "en-US"
+  "language": "de-DE"
 }
 ```
 
@@ -383,10 +382,11 @@ When configured, the TTS service:
 When adding a TTS subentry, you can configure:
 
 - **Webhook URL**: The endpoint handling TTS synthesis requests (`http://<myjarvis-host>:8001/api/tts`)
-- **Supported Languages**: List of language codes your TTS service supports (e.g., "en-US", "de-DE", "fr-FR")
 - **Voice**: Required. The voice to use, selected from a dropdown fetched from the backend's `GET /api/tts/voices` endpoint. Each TTS subentry can use a different voice — add multiple TTS subentries to use different voices in different voice pipelines.
 - **Timeout**: How long to wait for audio generation (default: 30 seconds)
 - **Authentication**: HTTP basic authentication for securing the endpoint
+
+The TTS service is fixed to German (`de-DE`) — the backend only offers German voices.
 
 ### TTS Request Format
 
@@ -395,7 +395,7 @@ The endpoint will receive POST requests with this JSON payload:
 ```json
 {
   "text": "Hello, this is the text to be synthesized",
-  "language": "en-US",
+  "language": "de-DE",
   "voice_id": "voice_id_from_catalog",
   "whisper": false
 }
