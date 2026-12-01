@@ -70,9 +70,9 @@ class WebhookConversationPayload(TypedDict):
     profile: NotRequired[str]
 
     # task fields
-    binary_objects: NotRequired[list[WebhookConversationBinaryObject]]
-    structure: NotRequired[dict[str, Any] | None]
-    task_name: NotRequired[str | None]
+    # Hinweis: "binary_objects", "structure" und "task_name" werden bewusst
+    # nicht gesendet — das my-jarvis-Backend verarbeitet strukturierte
+    # AI-Task-Ausgaben und Anhänge nicht (siehe README).
 
 
 class WebhookTTSRequestPayload(TypedDict):

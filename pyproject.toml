@@ -38,5 +38,5 @@ Issues = "https://github.com/tobiloeb/webhook-conversation/issues"
 dev = ["mypy>=1.17.1", "ruff>=0.12.9", "homeassistant>=2026.4.0"]
 
 [[tool.mypy.overrides]]
-module = ["voluptuous_openapi.*"]
+module = ["homeassistant.*"]
 follow_untyped_imports = true

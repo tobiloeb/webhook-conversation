@@ -85,9 +85,6 @@ class WebhookConversationEntity(
     async def async_added_to_hass(self) -> None:
         """When entity is added to Home Assistant."""
         await super().async_added_to_hass()
-        # self.exposed_entities: dict[str, Any] = (
-        #    self._get_home_structure_with_exposed_entities()
-        # )
         conversation.async_set_agent(self.hass, self._config_entry, self)
 
     async def async_will_remove_from_hass(self) -> None:
@@ -278,56 +275,6 @@ class WebhookConversationEntity(
                     "result": llm_helpers.ToolResult(data=data),
                 }
 
-    def _get_exposed_entities(self) -> list[dict[str, Any]]:
-        states = [
-            state
-            for state in self.hass.states.async_all()
-            if async_should_expose(self.hass, conversation.DOMAIN, state.entity_id)
-        ]
-        entity_registry = er.async_get(self.hass)
-        device_registry = dr.async_get(self.hass)
-        area_registry = ar.async_get(self.hass)
-        exposed_entities: list[dict[str, Any]] = []
-
-        for state in states:
-            entity_id = state.entity_id
-            entity = entity_registry.async_get(entity_id)
-
-            aliases: list[str] = []
-            if entity and entity.aliases:
-                aliases = [
-                    state.name if isinstance(a, er.ComputedNameType) else a
-                    for a in entity.aliases
-                ]
-
-            area_id = None
-            area_name = None
-
-            if entity and entity.area_id:
-                area_id = entity.area_id
-                area = area_registry.async_get_area(area_id)
-                if area:
-                    area_name = area.name
-            elif entity and entity.device_id:
-                device = device_registry.async_get(entity.device_id)
-                if device and device.area_id:
-                    area_id = device.area_id
-                    area = area_registry.async_get_area(area_id)
-                    if area:
-                        area_name = area.name
-
-            exposed_entities.append(
-                {
-                    "entity_id": entity_id,
-                    "name": state.name,
-                    "state": state.state,
-                    "aliases": aliases,
-                    "area_id": area_id,
-                    "area_name": area_name,
-                }
-            )
-        return exposed_entities
-
     def _get_current_area(self, llm_context: str) -> str | None:
         area: ar.AreaEntry | None = None
         if llm_context.device_id:
@@ -346,11 +293,12 @@ class WebhookConversationEntity(
         self,
         include_state: bool = True,
     ) -> dict[str, dict[str, dict[str, Any]]]:
-        start = time.perf_counter()
-        """Get exposed entities.
+        """
+        Get exposed entities.
 
         Splits out calendars and scripts.
         """
+        start = time.perf_counter()
         area_registry = ar.async_get(self.hass)
         entity_registry = er.async_get(self.hass)
         device_registry = dr.async_get(self.hass)
@@ -370,8 +318,8 @@ class WebhookConversationEntity(
         floors_devices: dict[str, dict[str, list[dict[str, Any]]]] = defaultdict(
             lambda: defaultdict(list)
         )
-
-        entities_list: list[dict[str, Any]] = []
+        # Entitäten ohne Area/Floor — sammeln und separat ins Ergebnis geben
+        unassigned: list[dict[str, Any]] = []
 
         for state in sorted(self.hass.states.async_all(), key=attrgetter("name")):
             if not async_should_expose(self.hass, conversation.DOMAIN, state.entity_id):
@@ -455,12 +403,19 @@ class WebhookConversationEntity(
 
                         # Device dem Floor/Room zuordnen
                         floors_devices[floor_id][area_id].append(info)
+                    else:
+                        # Area vorhanden, aber Floor-Eintrag nicht mehr in der
+                        # Registry (z. B. gelöscht) — als nicht zugeordnet führen.
+                        info["area"] = area_name
+                        unassigned.append(info)
                 else:
-                    # Area ohne Floor: du kannst hier entweder einen speziellen Floor
-                    # wie "Unassigned" anlegen oder sie ignorieren
-                    pass
-
-            entities_list.append(info)
+                    # Area ohne Floor (z. B. "Unassigned"-Räume) — als nicht
+                    # zugeordnet führen, statt die Entität zu verschweigen.
+                    info["area"] = area_name
+                    unassigned.append(info)
+            else:
+                # Entität ohne Area und ohne Floor — bisher komplett verschwiegen.
+                unassigned.append(info)
 
         # Jetzt hierarchische Struktur bauen
         home: dict[str, Any] = {"floors": []}
@@ -495,6 +450,12 @@ class WebhookConversationEntity(
         home["floors"].sort(
             key=lambda f: (f.get("level") is None, f.get("level", 0), f["name"])
         )
+
+        # Entitäten ohne Zuordnung (kein Floor/keine Area) unter eigener Top-Level-
+        # Liste mitliefern — sonst verschwinden sie still aus dem Kontext.
+        if unassigned:
+            unassigned.sort(key=lambda e: e["names"])
+            home["unassigned"] = unassigned
 
         # JSON für dein System Prompt
         json_output = json.dumps(home, ensure_ascii=False, indent=2)

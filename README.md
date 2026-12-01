@@ -14,10 +14,9 @@ _Integration, um Home Assistant an das [my-jarvis Backend](https://github.com/to
 ## Features
 
 - 🤖 Conversation-Agent: LLM-Interaktionen via `POST /api/agent/prompt` (Streaming)
-- 🧩 AI Tasks via denselben Endpoint, mit strukturierten Ausgaben (JSON Schema) und Dateianhängen
+- 🧩 AI Tasks via denselben Endpoint (Freitext-Ausgabe)
 - 💬 Text-to-Speech (TTS) via `POST /api/tts` mit Stimmen-Katalog des Backends (`GET /api/tts/voices`)
 - 🎤 Speech-to-Text (STT) via WebSocket `ws(s)://…/ws/audio` (Audio-Streaming) oder HTTP-POST
-- 📎 Support für Dateianhänge in AI Tasks (Bilder, Dokumente etc.)
 - 📡 Sendet Gesprächskontext und die exponierten Entities (Hausstruktur: Etagen, Räume, Geräte) an das Backend
 - 🏠 Nahtlose Integration in die Voice-Assistant-Pipelines von Home Assistant
 - 🔧 Konfigurierbare Webhook-URLs und Ausgabefelder pro Subentry
@@ -168,27 +167,27 @@ Die Profile-Auswahl (`GET /api/profiles`) und der TTS-Stimmen-Katalog (`GET /api
 }
 ```
 
-> `exposed_entities` enthält die Hausstruktur der exponierten Entities (Etagen → Räume → Geräte, inkl. Aliases) als serialisierte JSON-Struktur.
+> `exposed_entities` enthält die Hausstruktur der exponierten Entities (Etagen → Räume → Geräte, inkl. Aliases) als serialisierte JSON-Struktur. Exponierte Entities **ohne Etagen-/Raum-Zuordnung** stehen in der Top-Level-Liste `unassigned` (bei Bedarf inkl. `area`, wenn ein Raum ohne Etagen-Zuordnung existiert) — sie fehlen sonst still im Kontext.
 >
 > **tool_calls / tool_result:** Die HA-ChatLog-Historie liefert Tool-Aufrufe und ihre Ergebnisse mit. `tool_calls` steht auf `assistant`-Nachrichten (`id`, `name`, `arguments`), `tool_call_id`/`tool_name` auf `tool_result`-Nachrichten (`content` = serialisiertes Ergebnis als JSON-String). Das Backend mappt beides auf das strands-Format und gibt die Tool-Details in Folge-Turns wieder an den Agenten weiter. Zurückgeschriebene Tool-Calls werden in HA mit `external=True` historisiert — HA führt sie niemals aus, die Ausführung läuft ausschließlich über die MCP-Tools des Backends.
 
 ##### Zusätzliche Felder für **AI tasks**
 
-```json
-{
-  "query": "task instructions",
-  "task_name": "task name",
-  "structure": "json schema for output",
-  "binary_objects": [
-    {
-      "name": "filename.jpg",
-      "path": "/path/to/file",
-      "mime_type": "image/jpeg",
-      "data": "base64_encoded_file_content"
-    }
-  ]
-}
-```
+Für AI Tasks sendet die Integration dieselben Felder wie für Conversations —
+die `instructions` des Tasks landen im `query`-Feld.
+
+> [!WARNING]
+> **Strukturierte AI-Task-Ausgaben (`structure`) werden nicht unterstützt.**
+> Die Integration sendet das JSON-Schema aus einem Action-Aufruf (Feld `structure`)
+> **nicht** an das Backend. Die Antwort ist immer Freitext und entspricht damit
+> **nicht** dem angeforderten Schema. Automatisierungen, die `ai_task.generate_data`
+> mit `structure` nutzen und die Ausgabe weiterverarbeiten wollen, funktionieren
+> daher nicht — bitte ohne `structure` (Freitext) verwenden.
+
+> [!WARNING]
+> **Dateianhänge (`binary_objects`) werden nicht unterstützt.**
+> Anhänge aus einem Action-Aufruf (Bilder, Dokumente etc.) werden **nicht** an das
+> Backend übertragen und dort auch nicht ausgewertet.
 
 ```json
 {
@@ -205,7 +204,7 @@ Die Profile-Auswahl (`GET /api/profiles`) und der TTS-Stimmen-Katalog (`GET /api
 > [!NOTE]
 > For **conversations**: The `device_id` and `device_info` fields are only set when the conversation was initiated via a voice satellite. The `language` field contains the language code (e.g., "de-DE") configured for the conversation. The `agent_id` field contains the entity ID of the conversation agent. The `area` field contains the name of the room the request originated from (voice satellite), if known. The `profile` field contains the conversation profile ID selected in the configuration (e.g. "default"); the system prompt is loaded from the backend profile — there is no `system_prompt` field in the payload.
 >
-> For **AI tasks**: The `binary_objects` field is only included when attachments are present in the AI task. The `structure` field is only included when a JSON schema is provided by the action call. The `task_name` field is only included when provided by the action call. Each attachment is converted to base64 format and includes metadata such as filename, file path, and MIME type. The `profile` field is sent here as well and determines the system prompt used for the task.
+> For **AI tasks**: The `instructions` of the task are sent in the `query` field. **Structured output (`structure`) and attachments (`binary_objects`) are not supported** — the response is always free text, and attachments are not forwarded to the backend. The `profile` field is sent here as well and determines the system prompt used for the task.
 >
 > **For TTS**: The `voice_id` field contains the selected voice identifier from the backend catalog (see `GET /api/tts/voices`) and is **required** — the backend rejects requests without it. The `whisper` field (boolean) is `true` when the user whispered at a voice satellite (hassmic sensor) or `tts.speak` was called with `options: {"whisper": true}`. The webhook should return audio data with an appropriate Content-Type header (e.g., "audio/wav" or "audio/mp3").
 >
@@ -285,38 +284,26 @@ The my-jarvis backend (`/api/agent/prompt`) streams exactly in this format (with
 > [!TIP]
 > Streaming is enabled by default. Disable it in the subentry options if your endpoint only returns a single JSON response (with the configured output field).
 
-## Attachment Support
+## Nicht unterstützte AI-Task-Features
 
-The webhook conversation integration supports file attachments in AI Tasks, allowing you to send images, documents, and other files to the my-jarvis backend for processing.
+Zwei von Home Assistant angebotene AI-Task-Features werden von dieser Integration
+bewusst **nicht** unterstützt, weil das my-jarvis-Backend sie nicht verarbeitet:
 
-### How Attachments Work
+- **Strukturierte Ausgaben (`structure`):** Ein JSON-Schema aus dem Action-Aufruf
+  wird nicht an das Backend weitergereicht und auch nicht bei der Antwort
+  berücksichtigt. Die Ausgabe ist immer Freitext.
+- **Dateianhänge (`attachments` / `binary_objects`):** Anhänge (Bilder,
+  Dokumente etc.) werden nicht an das Backend übertragen. Das Entity meldet daher
+  auch kein Attachment-Support an Home Assistant — ein Action-Aufruf mit Anhängen
+  wird von HA mit einer Fehlermeldung abgelehnt, statt stillschweigend ins Leere
+  zu laufen.
 
-When an AI Task includes attachments, they are automatically:
-
-- Read from the file system
-- Encoded as base64 strings
-- Included in the `binary_objects` field of the webhook payload
-
-### Attachment Data Structure
-
-Each attachment in the `binary_objects` array contains:
-
-- `name`: The filename or media content ID
-- `path`: The full file path on the system
-- `mime_type`: The MIME type of the file (e.g., "image/jpeg", "application/pdf")
-- `data`: The base64-encoded file content
-
-### Verarbeitung von Anhängen im Backend
-
-Das my-jarvis-Backend verarbeitet die `binary_objects` direkt (z. B. für Bildverarbeitung im Agenten). Falls du ein eigenes Backend anbindest:
-
-1. **`binary_objects`-Array auslesen**: Alle Anhänge stehen dort zur Verfügung
-2. **Einzelne Dateien verarbeiten**: Schleife über das Array oder Zugriff per Index
-3. **Base64 dekodieren**: Die `data`-Felder enthalten den base64-kodierten Dateiinhalt
-4. **Dateityp beachten**: Das `mime_type`-Feld bestimmt die Verarbeitung
+Falls du ein anderes Backend anbindest, das beides kann, kannst du die
+entsprechenden Felder (`structure`, `binary_objects`) dort selbst auslesen —
+diese Integration überträgt sie jedoch nicht.
 
 > [!TIP]
-> Die AI-Task-Ausgabe sollte dem JSON-Schema aus dem `structure`-Feld entsprechen. Tool-Calls in der Webhook-Antwort werden ignoriert — Home-Assistant-Aktionen laufen ausschließlich über die MCP-Tools des my-jarvis-Backends.
+> Tool-Calls in der Webhook-Antwort werden ignoriert — Home-Assistant-Aktionen laufen ausschließlich über die MCP-Tools des my-jarvis-Backends.
 
 ## Speech-to-Text (STT) Support
 
