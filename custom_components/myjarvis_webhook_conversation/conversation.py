@@ -5,8 +5,6 @@ import logging
 import time
 from collections import defaultdict
 from collections.abc import AsyncIterator
-from decimal import Decimal
-from enum import Enum
 from operator import attrgetter
 from typing import Any, Literal
 
@@ -289,28 +287,21 @@ class WebhookConversationEntity(
             return area.name
         return None
 
-    def _get_home_structure_with_exposed_entities(
-        self,
-        include_state: bool = True,
-    ) -> dict[str, dict[str, dict[str, Any]]]:
+    def _get_home_structure_with_exposed_entities(self) -> str:
         """
-        Get exposed entities.
+        Get exposed entities as a state-free home structure.
 
-        Splits out calendars and scripts.
+        Enthält nur die statische Struktur (Etagen → Räume → Geräte inkl.
+        Namen/Aliase und Domain). Zustände und Attribute werden bewusst nicht
+        mitgesendet: Sie ändern sich pro Anfrage, würden den LLM-Cache
+        invalidieren und gehören stattdessen on-demand in die MCP-Tools
+        (``homeassistant__GetLiveContext``).
         """
         start = time.perf_counter()
         area_registry = ar.async_get(self.hass)
         entity_registry = er.async_get(self.hass)
         device_registry = dr.async_get(self.hass)
         floor_registry = fr.async_get(self.hass)
-        interesting_attributes = {
-            "temperature",
-            "current_temperature",
-            "brightness",
-            "percentage",
-            "volume_level",
-            "media_title",
-        }
 
         floors_dict: dict[str, dict[str, Any]] = {}
         rooms_dict: dict[str, dict[str, Any]] = {}
@@ -353,26 +344,6 @@ class WebhookConversationEntity(
                 "names": ", ".join(names),
                 "domain": state.domain,
             }
-
-            if include_state:
-                info["state"] = state.state
-
-                if state.attributes.get("device_class") == "timestamp" and state.state:
-                    if (parsed_utc := dt_util.parse_datetime(state.state)) is not None:
-                        info["state"] = dt_util.as_local(parsed_utc).isoformat()
-
-            if include_state and (
-                attributes := {
-                    attr_name: (
-                        str(attr_value)
-                        if isinstance(attr_value, (Enum, Decimal, int))
-                        else attr_value
-                    )
-                    for attr_name, attr_value in state.attributes.items()
-                    if attr_name in interesting_attributes
-                }
-            ):
-                info["attributes"] = attributes
 
             # Area- / Floor-Infos auflösen
             if area_entry is not None:

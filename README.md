@@ -165,7 +165,7 @@ Die Profile-Auswahl (`GET /api/profiles`) und der TTS-Stimmen-Katalog (`GET /api
 }
 ```
 
-> `exposed_entities` enthält die Hausstruktur der exponierten Entities (Etagen → Räume → Geräte, inkl. Aliases) als serialisierte JSON-Struktur. Exponierte Entities **ohne Etagen-/Raum-Zuordnung** stehen in der Top-Level-Liste `unassigned` (bei Bedarf inkl. `area`, wenn ein Raum ohne Etagen-Zuordnung existiert) — sie fehlen sonst still im Kontext.
+> `exposed_entities` enthält die statische Hausstruktur der exponierten Entities (Etagen → Räume → Geräte, inkl. Aliases) als serialisierte JSON-Struktur — **ohne Zustände oder Attribute** (diese kommen on-demand über die MCP-Tools, damit der LLM-Cache nicht invalidiert wird). Exponierte Entities **ohne Etagen-/Raum-Zuordnung** stehen in der Top-Level-Liste `unassigned` (bei Bedarf inkl. `area`, wenn ein Raum ohne Etagen-Zuordnung existiert) — sie fehlen sonst still im Kontext.
 >
 > **tool_calls / tool_result:** Die HA-ChatLog-Historie liefert Tool-Aufrufe und ihre Ergebnisse mit. `tool_calls` steht auf `assistant`-Nachrichten (`id`, `name`, `arguments`), `tool_call_id`/`tool_name` auf `tool_result`-Nachrichten (`content` = serialisiertes Ergebnis als JSON-String). Das Backend mappt beides auf das strands-Format und gibt die Tool-Details in Folge-Turns wieder an den Agenten weiter. Zurückgeschriebene Tool-Calls werden in HA mit `external=True` historisiert — HA führt sie niemals aus, die Ausführung läuft ausschließlich über die MCP-Tools des Backends.
 
