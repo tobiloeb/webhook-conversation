@@ -53,6 +53,7 @@ class WebhookConversationBaseEntity(Entity):
         self._subentry = subentry
         self._webhook_url = subentry.data[CONF_WEBHOOK_URL]
         self._auth_type = subentry.data.get(CONF_AUTH_TYPE, DEFAULT_AUTH_TYPE)
+        self._timeout = subentry.data.get(CONF_TIMEOUT, DEFAULT_TIMEOUT)
         self._attr_unique_id = subentry.subentry_id
         self._attr_device_info = dr.DeviceInfo(
             identifiers={(DOMAIN, subentry.subentry_id)},
@@ -122,9 +123,8 @@ class WebhookConversationLLMBaseEntity(WebhookConversationBaseEntity):
             payload,
         )
 
-        timeout = self._subentry.data.get(CONF_TIMEOUT, DEFAULT_TIMEOUT)
         session = async_get_clientsession(self.hass)
-        client_timeout = aiohttp.ClientTimeout(total=timeout)
+        client_timeout = aiohttp.ClientTimeout(total=self._timeout)
         headers = self._get_auth_headers()
 
         async with session.post(
@@ -154,9 +154,8 @@ class WebhookConversationLLMBaseEntity(WebhookConversationBaseEntity):
         """Send the payload to the webhook and stream the response."""
         _LOGGER.debug("Webhook streaming request: %s", payload)
 
-        timeout = self._subentry.data.get(CONF_TIMEOUT, DEFAULT_TIMEOUT)
         session = async_get_clientsession(self.hass)
-        client_timeout = aiohttp.ClientTimeout(total=timeout)
+        client_timeout = aiohttp.ClientTimeout(total=self._timeout)
         headers = self._get_auth_headers()
 
         async with session.post(

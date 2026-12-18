@@ -60,7 +60,7 @@ class WebhookConversationPayload(TypedDict):
     agent_id: NotRequired[str]
     device_id: NotRequired[str | None]
     device_info: NotRequired[dict[str, Any] | None]
-    exposed_entities: NotRequired[dict[str, Any] | None]
+    exposed_entities: NotRequired[str | None]
     language: NotRequired[str]
     user_id: NotRequired[str | None]
     user_name: NotRequired[str | None]

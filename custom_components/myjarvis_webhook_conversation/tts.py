@@ -20,11 +20,9 @@ from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 
 from .const import (
-    CONF_TIMEOUT,
     CONF_VOICE,
     CONF_VOICES,
     DEFAULT_SUPPORTED_LANGUAGES,
-    DEFAULT_TIMEOUT,
     DOMAIN,
 )
 from .entity import WebhookConversationBaseEntity
@@ -138,9 +136,8 @@ class WebhookConversationTextToSpeechEntity(
     ) -> TtsAudioType:
         """Load TTS audio from webhook."""
 
-        timeout = self._config_entry.options.get(CONF_TIMEOUT, DEFAULT_TIMEOUT)
         session = async_get_clientsession(self.hass)
-        client_timeout = aiohttp.ClientTimeout(total=timeout)
+        client_timeout = aiohttp.ClientTimeout(total=self._timeout)
         headers = self._get_auth_headers()
 
         # Whisper strikt fail-closed: Explizite tts.speak-Option gewinnt immer

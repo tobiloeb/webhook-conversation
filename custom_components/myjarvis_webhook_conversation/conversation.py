@@ -273,13 +273,13 @@ class WebhookConversationEntity(
                     "result": llm_helpers.ToolResult(data=data),
                 }
 
-    def _get_current_area(self, llm_context: str) -> str | None:
+    def _get_current_area(self, llm_context: llm_helpers.LLMContext) -> str | None:
         area: ar.AreaEntry | None = None
         if llm_context.device_id:
             device_reg = dr.async_get(self.hass)
             device = device_reg.async_get(llm_context.device_id)
 
-            if device:
+            if device and device.area_id:
                 area_reg = ar.async_get(self.hass)
                 area = area_reg.async_get_area(device.area_id)
 

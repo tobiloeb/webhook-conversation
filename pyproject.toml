@@ -35,8 +35,52 @@ Changelog = "https://github.com/tobiloeb/webhook-conversation/releases"
 Issues = "https://github.com/tobiloeb/webhook-conversation/issues"
 
 [dependency-groups]
-dev = ["mypy>=1.17.1", "ruff>=0.12.9", "homeassistant>=2026.4.0"]
+dev = [
+    "mypy>=1.17.1",
+    "ruff>=0.12.9",
+    "homeassistant==2026.12.2",
+    "pytest-homeassistant==2026.12.2",
+    "pytest-cov>=6.0.0",
+    # Runtime requirements of the Home Assistant components used in tests
+    # (conversation/tts); HA installs these itself at runtime, tests need them preinstalled.
+    "gazetteer-matcher==1.1.0",
+    "hassil==3.13.1",
+    "home-assistant-intents==2026.12.1",
+    "mutagen==1.48.1",
+    "ha-ffmpeg==3.2.2",
+]
+
+[tool.pytest.ini_options]
+asyncio_mode = "auto"
+asyncio_default_fixture_loop_scope = "function"
+addopts = "-p no:respx"
+pythonpath = ["."]
+testpaths = ["tests"]
+
+[tool.mypy]
+explicit_package_bases = true
+mypy_path = "."
+exclude = ["^C:UsersTobias/venvs/"]
 
 [[tool.mypy.overrides]]
 module = ["homeassistant.*"]
 follow_untyped_imports = true
+
+[[tool.mypy.overrides]]
+module = ["tests.*", "pytest_homeassistant.*"]
+disallow_untyped_defs = false
+disallow_any_generics = false
+warn_return_any = false
+ignore_missing_imports = true
+disable_error_code = [
+    "assignment",
+    "arg-type",
+    "index",
+    "no-untyped-def",
+    "return-value",
+    "type-arg",
+    "typeddict-item",
+    "union-attr",
+    "comparison-overlap",
+]
+

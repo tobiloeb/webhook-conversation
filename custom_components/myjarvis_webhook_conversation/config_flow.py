@@ -7,7 +7,7 @@ from typing import Any, cast
 from urllib.parse import urlparse, urlunparse
 
 import aiohttp
-import voluptuous as vol
+import probatio
 from homeassistant.config_entries import (
     ConfigEntry,
     ConfigFlow,
@@ -173,6 +173,17 @@ async def _fetch_voice_options(
         raise HomeAssistantError(f"Invalid voices response from {url}: {exc}") from exc
 
 
+def _subentry_unique_id(subentry_type: str, webhook_url: str) -> str:
+    """Stable identity of a subentry: type plus normalized webhook URL.
+
+    Only unique within the parent config entry (HA enforces this on
+    ``async_add_subentry``). Multiple subentries of the same type with
+    *different* URLs (e.g. two TTS voices) stay possible.
+    """
+    normalized = webhook_url.strip().rstrip("/")
+    return f"{subentry_type}:{normalized}"
+
+
 def _auth_from_options(options: dict[str, Any]) -> aiohttp.BasicAuth | None:
     """Baut optionale Basic-Auth für Katalog-Abfragen aus den Flow-Daten."""
     if options.get(CONF_AUTH_TYPE) != AuthType.BASIC:
@@ -189,12 +200,12 @@ def _get_subentry_schema(
     options: dict[str, Any] | None = None,
     is_new: bool = True,
     hass: HomeAssistant | None = None,
-) -> vol.Schema:
+) -> probatio.Schema:
     """Return the subentry configuration schema."""
     if options is None:
         options = {}
 
-    schema_dict: dict[vol.Required | vol.Optional, Any] = {}
+    schema_dict: dict[probatio.Required | probatio.Optional, Any] = {}
 
     if is_new:
         if subentry_type == "conversation":
@@ -208,23 +219,23 @@ def _get_subentry_schema(
         else:
             raise ValueError(f"Unknown subentry type: {subentry_type}")
 
-        schema_dict[vol.Required(CONF_NAME, default=default_name)] = str
+        schema_dict[probatio.Required(CONF_NAME, default=default_name)] = str
 
     schema_dict.update(
         {
-            vol.Required(
+            probatio.Required(
                 CONF_WEBHOOK_URL,
                 description={"suggested_value": options.get(CONF_WEBHOOK_URL)},
                 default=None,
             ): str,
-            vol.Optional(
+            probatio.Optional(
                 CONF_TIMEOUT,
                 description={
                     "suggested_value": options.get(CONF_TIMEOUT, DEFAULT_TIMEOUT)
                 },
                 default=DEFAULT_TIMEOUT,
-            ): vol.All(vol.Coerce(int), vol.Range(min=1, max=300)),
-            vol.Required(
+            ): probatio.All(probatio.Coerce(int), probatio.Range(min=1, max=300)),
+            probatio.Required(
                 CONF_AUTH_TYPE,
                 description={
                     "suggested_value": options.get(CONF_AUTH_TYPE, DEFAULT_AUTH_TYPE)
@@ -242,7 +253,7 @@ def _get_subentry_schema(
     if subentry_type in ("conversation", "ai_task"):
         schema_dict.update(
             {
-                vol.Required(
+                probatio.Required(
                     CONF_OUTPUT_FIELD,
                     description={
                         "suggested_value": options.get(
@@ -251,7 +262,7 @@ def _get_subentry_schema(
                     },
                     default=DEFAULT_OUTPUT_FIELD,
                 ): str,
-                vol.Optional(
+                probatio.Optional(
                     CONF_ENABLE_STREAMING,
                     description={
                         "suggested_value": options.get(
@@ -275,7 +286,7 @@ def _get_subentry_schema(
         # STT-specific configuration
         if subentry_type == "stt":
             schema_dict[
-                vol.Required(
+                probatio.Required(
                     CONF_OUTPUT_FIELD,
                     description={
                         "suggested_value": options.get(
@@ -286,21 +297,21 @@ def _get_subentry_schema(
                 )
             ] = str
 
-    return vol.Schema(schema_dict)
+    return probatio.Schema(schema_dict)
 
 
-def _get_auth_schema(options: dict[str, Any] | None = None) -> vol.Schema:
+def _get_auth_schema(options: dict[str, Any] | None = None) -> probatio.Schema:
     """Return the authentication schema."""
     if options is None:
         options = {}
 
-    return vol.Schema(
+    return probatio.Schema(
         {
-            vol.Required(
+            probatio.Required(
                 CONF_USERNAME,
                 description={"suggested_value": options.get(CONF_USERNAME, "")},
             ): str,
-            vol.Required(
+            probatio.Required(
                 CONF_PASSWORD,
                 description={"suggested_value": options.get(CONF_PASSWORD, "")},
             ): str,
@@ -321,6 +332,10 @@ class WebhookConversationConfigFlow(ConfigFlow, domain=DOMAIN):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         """Handle a flow initialized by the user."""
+        # Es gibt genau einen Config-Entry; alle Konfigurationen liegen in
+        # Subentries (beliebig viele pro Typ).
+        await self.async_set_unique_id(DOMAIN)
+        self._abort_if_unique_id_configured()
         return self.async_create_entry(title=MANUFACTURER, data={}, subentries=[])
 
     @classmethod
@@ -505,9 +520,9 @@ class WebhookSubentryFlowHandler(ConfigSubentryFlow):
                 return await self._finish({**self._user_input, **user_input})
 
         voice_options = self._with_selected(voice_options, selected_voice)
-        schema = vol.Schema(
+        schema = probatio.Schema(
             {
-                vol.Required(
+                probatio.Required(
                     CONF_VOICE,
                     description={"suggested_value": selected_voice},
                     default=selected_voice,
@@ -572,9 +587,9 @@ class WebhookSubentryFlowHandler(ConfigSubentryFlow):
 
         profile_options = self._with_selected(profile_options, selected_profile)
         model_options = self._with_selected(model_options, selected_model)
-        schema = vol.Schema(
+        schema = probatio.Schema(
             {
-                vol.Required(
+                probatio.Required(
                     CONF_PROFILE,
                     description={"suggested_value": selected_profile},
                     default=selected_profile,
@@ -584,7 +599,7 @@ class WebhookSubentryFlowHandler(ConfigSubentryFlow):
                         mode=SelectSelectorMode.DROPDOWN,
                     )
                 ),
-                vol.Required(
+                probatio.Required(
                     CONF_MODEL,
                     description={"suggested_value": selected_model},
                     default=selected_model,
@@ -628,9 +643,9 @@ class WebhookSubentryFlowHandler(ConfigSubentryFlow):
                 )
 
         model_options = self._with_selected(model_options, selected_model)
-        schema = vol.Schema(
+        schema = probatio.Schema(
             {
-                vol.Required(
+                probatio.Required(
                     CONF_MODEL,
                     description={"suggested_value": selected_model},
                     default=selected_model,
@@ -650,16 +665,21 @@ class WebhookSubentryFlowHandler(ConfigSubentryFlow):
         """Subentry anlegen bzw. aktualisieren (Auth wurde zuvor abgefragt)."""
         self._user_input = user_input
 
+        unique_id = _subentry_unique_id(
+            self._subentry_type, user_input[CONF_WEBHOOK_URL]
+        )
         if self._is_new:
             return self.async_create_entry(
                 title=user_input.pop(CONF_NAME),
                 data=user_input,
+                unique_id=unique_id,
             )
 
         return self.async_update_and_abort(
             self._get_entry(),
             self._get_reconfigure_subentry(),
             data=user_input,
+            unique_id=unique_id,
         )
 
     async def async_step_auth(
@@ -694,3 +714,4 @@ class WebhookSubentryFlowHandler(ConfigSubentryFlow):
 
         # Mit Credentials weiter zum Katalog-Schritt (Stimmen/Profile).
         return await self._async_step_catalog({**self._user_input, **user_input})
+

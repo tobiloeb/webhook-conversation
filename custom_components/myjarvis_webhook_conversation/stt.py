@@ -17,14 +17,11 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.chat_session import current_session
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.helpers.chat_session import current_session
 
 from .const import (
     CONF_OUTPUT_FIELD,
-    CONF_TIMEOUT,
     DEFAULT_OUTPUT_FIELD,
     DEFAULT_SUPPORTED_LANGUAGES,
-    DEFAULT_TIMEOUT,
 )
 from .entity import WebhookConversationBaseEntity
 from .models import (
@@ -150,7 +147,7 @@ class WebhookConversationSTTEntity(
         self, metadata: stt.SpeechMetadata, stream: AsyncIterable[bytes]
     ) -> stt.SpeechResult:
         """Process an audio stream to STT service."""
-        timeout = self._subentry.data.get(CONF_TIMEOUT, DEFAULT_TIMEOUT)
+        timeout = self._timeout
 
         if self._webhook_url.startswith("ws://") or self._webhook_url.startswith(
             "wss://"
