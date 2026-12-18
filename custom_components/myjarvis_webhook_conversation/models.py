@@ -68,6 +68,10 @@ class WebhookConversationPayload(TypedDict):
     # Profil-ID aus der Conversation-Konfiguration; der System-Prompt wird
     # ausschließlich aus dem Backend-Profil geladen (kein Prompt-Feld mehr).
     profile: NotRequired[str]
+    # LLM-Modell-ID aus dem OpenRouter-Katalog (GET /api/agent/models).
+    # Pflicht im Backend (422/400) — wird für Conversation und AI-Task von der
+    # Entity-Konfiguration mitgesendet.
+    model: str
 
     # task fields
     # Hinweis: "binary_objects", "structure" und "task_name" werden bewusst

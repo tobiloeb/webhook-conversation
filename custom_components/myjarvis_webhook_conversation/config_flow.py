@@ -28,6 +28,7 @@ from homeassistant.helpers.selector import (
 from .const import (
     CONF_AUTH_TYPE,
     CONF_ENABLE_STREAMING,
+    CONF_MODEL,
     CONF_NAME,
     CONF_OUTPUT_FIELD,
     CONF_PASSWORD,
@@ -66,6 +67,38 @@ def _voices_endpoint_url(webhook_url: str) -> str:
 def _profiles_endpoint_url(webhook_url: str) -> str:
     """Leitet die Profil-URL aus der konfigurierten Webhook-URL ab."""
     return _endpoint_url(webhook_url, "/api/agent/prompt", "/api/profiles")
+
+
+def _models_endpoint_url(webhook_url: str) -> str:
+    """Leitet die Modell-URL aus der konfigurierten Webhook-URL ab."""
+    return _endpoint_url(webhook_url, "/api/agent/prompt", "/api/agent/models")
+
+
+async def _fetch_model_options(
+    hass: HomeAssistant,
+    webhook_url: str,
+    auth: aiohttp.BasicAuth | None = None,
+) -> list[SelectOptionDict]:
+    """Lädt den OpenRouter-Modellkatalog für das Dropdown aus dem Backend."""
+    session = async_get_clientsession(hass)
+    url = _models_endpoint_url(webhook_url)
+    try:
+        async with session.get(
+            url, auth=auth, timeout=aiohttp.ClientTimeout(total=10)
+        ) as resp:
+            if resp.status != 200:
+                raise HomeAssistantError(f"HTTP {resp.status} fetching models from {url}")
+            payload = cast(list[dict[str, Any]], await resp.json())
+    except (aiohttp.ClientError, TimeoutError, ValueError) as exc:
+        raise HomeAssistantError(f"Failed to fetch models from {url}: {exc}") from exc
+
+    try:
+        return [
+            SelectOptionDict({"value": model["id"], "label": model["label"]})
+            for model in payload
+        ]
+    except (TypeError, KeyError) as exc:
+        raise HomeAssistantError(f"Invalid models response from {url}: {exc}") from exc
 
 
 def _endpoint_url(webhook_url: str, stripped_suffix: str, endpoint: str) -> str:
@@ -404,8 +437,44 @@ class WebhookSubentryFlowHandler(ConfigSubentryFlow):
         # (gleiches Muster wie die Stimme bei TTS).
         if self._subentry_type == "conversation":
             return await self.async_step_select_profile()
+        if self._subentry_type == "ai_task":
+            return await self.async_step_select_model()
 
         return await self._finish(user_input)
+
+    def _base_data(self) -> dict[str, Any]:
+        """
+        Datenstand für den Abschluss der Konfiguration.
+
+        Das sind die in diesem Lauf bereits erfassten Optionen (Webhook-URL,
+        Auth, ...), angereichert um noch nicht erfasste Werte aus dem
+        bestehenden Subentry (z. B. das gewählte Modell bei einer
+        Backend-Störung im Reconfigure). So gehen Änderungen des Nutzers nie
+        still verloren (Review-Finding P2).
+        """
+        previous = self._get_reconfigure_subentry().data if not self._is_new else {}
+        return {**previous, **self._user_input}
+
+    @staticmethod
+    def _with_selected(
+        options: list[SelectOptionDict], value: str | None
+    ) -> list[SelectOptionDict]:
+        """
+        Ergänzt einen gespeicherten Auswahlwert, der nicht mehr im Katalog steht.
+
+        Ohne diesen Eintrag würde die Schemaprüfung (``vol.In``) den gespeicherten
+        Wert zurückweisen — der Nutzer könnte eine bestehende Konfiguration, deren
+        Modell inzwischen aus dem Katalog gefallen ist, nicht mehr speichern
+        (Review-Finding P4). Der Wert bleibt im Dropdown sichtbar und markiert.
+        """
+        if value and all(option["value"] != value for option in options):
+            return [
+                *options,
+                SelectOptionDict(
+                    {"value": value, "label": f"{value} (nicht mehr verfügbar)"}
+                ),
+            ]
+        return options
 
     async def async_step_select_voice(
         self, user_input: dict[str, Any] | None = None
@@ -435,6 +504,7 @@ class WebhookSubentryFlowHandler(ConfigSubentryFlow):
             else:
                 return await self._finish({**self._user_input, **user_input})
 
+        voice_options = self._with_selected(voice_options, selected_voice)
         schema = vol.Schema(
             {
                 vol.Required(
@@ -456,48 +526,52 @@ class WebhookSubentryFlowHandler(ConfigSubentryFlow):
     async def async_step_select_profile(
         self, user_input: dict[str, Any] | None = None
     ) -> SubentryFlowResult:
-        """Zweiter Conversation-Schritt: Profil aus dem Backend-Katalog wählen."""
+        """Zweiter Conversation-Schritt: Profil und Modell aus dem Backend wählen."""
         errors: dict[str, str] = {}
-        has_previous_profile = CONF_PROFILE in self._user_input
+        auth = _auth_from_options(self._user_input)
+        webhook_url = self._user_input[CONF_WEBHOOK_URL]
+        base_data = self._base_data()
 
         try:
             profile_options = await _fetch_profile_options(
-                self.hass,
-                self._user_input[CONF_WEBHOOK_URL],
-                auth=_auth_from_options(self._user_input),
+                self.hass, webhook_url, auth=auth
             )
         except HomeAssistantError:
             _LOGGER.exception("Failed to load profile catalog")
-            if has_previous_profile and user_input is None:
-                # Reconfigure: mit dem bisherigen Profil weitermachen, statt
-                # an einem Backend-Ausfall zu scheitern (das Profil wird
-                # beim nächsten Reconfigure neu gewählt).
-                return await self._finish({})
-            errors["base"] = "profiles_fetch_failed"
-            return self.async_show_form(
-                step_id="select_profile",
-                data_schema=vol.Schema(
-                    {
-                        vol.Required(
-                            CONF_PROFILE,
-                            description={
-                                "suggested_value": self._user_input.get(
-                                    CONF_PROFILE, DEFAULT_PROFILE
-                                )
-                            },
-                            default=self._user_input.get(CONF_PROFILE, DEFAULT_PROFILE),
-                        ): str
-                    }
-                ),
-                errors=errors,
+            return self.async_abort(reason="profiles_fetch_failed")
+        try:
+            model_options = await _fetch_model_options(
+                self.hass, webhook_url, auth=auth
             )
+        except HomeAssistantError:
+            _LOGGER.exception("Failed to load model catalog")
+            return self.async_abort(reason="models_fetch_failed")
 
-        selected_profile = self._user_input.get(CONF_PROFILE, DEFAULT_PROFILE)
+        # Vorauswahl: aus diesem Lauf bzw. als Fallback aus der gespeicherten
+        # Konfiguration (Reconfigure ohne erneute Auswahl).
+        selected_profile = (
+            self._user_input.get(CONF_PROFILE)
+            or base_data.get(CONF_PROFILE)
+            or DEFAULT_PROFILE
+        )
+        selected_model = self._user_input.get(CONF_MODEL) or base_data.get(CONF_MODEL)
 
         if user_input is not None:
             selected_profile = user_input.get(CONF_PROFILE) or DEFAULT_PROFILE
-            return await self._finish({**self._user_input, CONF_PROFILE: selected_profile})
+            selected_model = user_input.get(CONF_MODEL)
+            if not selected_model:
+                errors[CONF_MODEL] = "model_required"
+            else:
+                return await self._finish(
+                    {
+                        **self._user_input,
+                        CONF_PROFILE: selected_profile,
+                        CONF_MODEL: selected_model,
+                    }
+                )
 
+        profile_options = self._with_selected(profile_options, selected_profile)
+        model_options = self._with_selected(model_options, selected_model)
         schema = vol.Schema(
             {
                 vol.Required(
@@ -510,10 +584,66 @@ class WebhookSubentryFlowHandler(ConfigSubentryFlow):
                         mode=SelectSelectorMode.DROPDOWN,
                     )
                 ),
+                vol.Required(
+                    CONF_MODEL,
+                    description={"suggested_value": selected_model},
+                    default=selected_model,
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=model_options,
+                        mode=SelectSelectorMode.DROPDOWN,
+                    )
+                ),
             }
         )
         return self.async_show_form(
             step_id="select_profile", data_schema=schema, errors=errors
+        )
+
+    async def async_step_select_model(
+        self, user_input: dict[str, Any] | None = None
+    ) -> SubentryFlowResult:
+        """Zweiter AI-Task-Schritt: Modell aus dem OpenRouter-Katalog wählen."""
+        errors: dict[str, str] = {}
+        try:
+            model_options = await _fetch_model_options(
+                self.hass,
+                self._user_input[CONF_WEBHOOK_URL],
+                auth=_auth_from_options(self._user_input),
+            )
+        except HomeAssistantError:
+            _LOGGER.exception("Failed to load model catalog")
+            return self.async_abort(reason="models_fetch_failed")
+
+        selected_model = self._user_input.get(CONF_MODEL) or self._base_data().get(
+            CONF_MODEL
+        )
+        if user_input is not None:
+            selected_model = user_input.get(CONF_MODEL)
+            if not selected_model:
+                errors[CONF_MODEL] = "model_required"
+            else:
+                return await self._finish(
+                    {**self._user_input, CONF_MODEL: selected_model}
+                )
+
+        model_options = self._with_selected(model_options, selected_model)
+        schema = vol.Schema(
+            {
+                vol.Required(
+                    CONF_MODEL,
+                    description={"suggested_value": selected_model},
+                    default=selected_model,
+                ): SelectSelector(
+                    SelectSelectorConfig(
+                        options=model_options,
+                        mode=SelectSelectorMode.DROPDOWN,
+                    )
+                ),
+            }
+        )
+        return self.async_show_form(
+            step_id="select_model", data_schema=schema, errors=errors
         )
 
     async def _finish(self, user_input: dict[str, Any]) -> SubentryFlowResult:

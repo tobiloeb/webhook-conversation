@@ -20,6 +20,7 @@ from homeassistant.helpers.json import ExtendedJSONEncoder
 from .const import (
     CONF_AUTH_TYPE,
     CONF_ENABLE_STREAMING,
+    CONF_MODEL,
     CONF_OUTPUT_FIELD,
     CONF_PASSWORD,
     CONF_PROFILE,
@@ -95,6 +96,18 @@ class WebhookConversationLLMBaseEntity(WebhookConversationBaseEntity):
         # gepflegt (siehe my-jarvis resources/profiles/). Ohne gespeicherte
         # ID gilt "default".
         self._profile: str = subentry.data.get(CONF_PROFILE, DEFAULT_PROFILE)
+        # Modell-ID aus der Konfiguration. Fehlt sie (Alt-Subentries, die vor der
+        # Einführung der Modellwahl angelegt wurden), startet die Entity trotzdem
+        # — ein Raise hier würde das HA-Setup abbrechen, bevor der Nutzer das
+        # Modell im Reconfigure-Dialog nachtragen kann. Erst der Request selbst
+        # schlägt mit einer klaren Meldung fehl (siehe _build_payload).
+        self._model: str = subentry.data.get(CONF_MODEL, "")
+        if not self._model:
+            _LOGGER.warning(
+                "LLM-Subentry %s hat kein Modell konfiguriert — bitte das Modell "
+                "im Konfigurationsdialog neu wählen.",
+                subentry.subentry_id,
+            )
         self._streaming_enabled: bool = subentry.data.get(
             CONF_ENABLE_STREAMING, DEFAULT_ENABLE_STREAMING
         )
@@ -182,6 +195,11 @@ class WebhookConversationLLMBaseEntity(WebhookConversationBaseEntity):
         self, chat_log: conversation.ChatLog
     ) -> WebhookConversationPayload:
         """Create a base payload from the chat log for webhook calls."""
+        if not self._model:
+            raise HomeAssistantError(
+                "LLM-Konfiguration ohne model — bitte das Modell im "
+                "Konfigurationsdialog neu wählen (Pflichtfeld)."
+            )
         messages = [
             self._convert_content_to_param(content)
             for content in chat_log.content[1:-1]
@@ -192,6 +210,8 @@ class WebhookConversationLLMBaseEntity(WebhookConversationBaseEntity):
                 "conversation_id": chat_log.conversation_id,
                 "stream": self._streaming_enabled,
                 "query": "",
+                "profile": self._profile,
+                "model": self._model,
             }
         )
 

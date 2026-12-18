@@ -81,6 +81,7 @@ After the integration is added, you'll see the "Webhook Conversation for MyJarvi
    - **Timeout**: The timeout in seconds for waiting for a response (default: 30 seconds, range: 1-300 seconds)
    - **Enable Response Streaming**: Enable real-time streaming of responses as they are generated (default: enabled)
    - **Profile**: The agent profile provided by the backend (`GET /api/profiles`). The profile determines the system prompt and which tools and skills are available — the prompt is maintained exclusively in the backend.
+   - **LLM model**: The model provided by the backend from OpenRouter (`GET /api/agent/models`). Required — the backend rejects prompt requests without a `model`.
 
 2. **Add AI Task**: Click the **"Add Entry"** button on the integration page and select **"AI Task"** to create a new AI task handler. Configure it with:
    - **Webhook URL**: The URL of the my-jarvis endpoint, e.g. `http://<myjarvis-host>:8001/api/agent/prompt`
@@ -88,6 +89,7 @@ After the integration is added, you'll see the "Webhook Conversation for MyJarvi
    - **Timeout**: The timeout in seconds for waiting for a response (default: 30 seconds, range: 1-300 seconds)
    - **Enable Response Streaming**: Enable real-time streaming of responses as they are generated (default: enabled)
    - **Profile**: The agent profile provided by the backend
+   - **LLM model**: The model provided by the backend from OpenRouter (`GET /api/agent/models`). Required.
 
 3. **Add TTS (Text-to-Speech)**: Click the **"Add Entry"** button on the integration page and select **"TTS"** to create a new text-to-speech service. Configure it with:
    - **Webhook URL**: The URL of the my-jarvis TTS endpoint, e.g. `http://<myjarvis-host>:8001/api/tts`
@@ -115,7 +117,7 @@ Die Integration ist fest an das [my-jarvis Backend](https://github.com/tobiloeb/
 | TTS | `http://<myjarvis-host>:8001/api/tts` |
 | STT | `ws://<myjarvis-host>:8001/ws/audio` |
 
-Die Profile-Auswahl (`GET /api/profiles`) und der TTS-Stimmen-Katalog (`GET /api/tts/voices`) werden vom Backend bereitgestellt und im Konfigurationsdialog geladen. Der System-Prompt wird ausschließlich im Backend-Profil gepflegt — es gibt kein Prompt-Feld in der Konfiguration.
+Die Profile-Auswahl (`GET /api/profiles`), der OpenRouter-Modell-Katalog (`GET /api/agent/models`) und der TTS-Stimmen-Katalog (`GET /api/tts/voices`) werden vom Backend bereitgestellt und im Konfigurationsdialog geladen. Der System-Prompt wird ausschließlich im Backend-Profil gepflegt — es gibt kein Prompt-Feld in der Konfiguration. Das LLM-Modell wird pro Conversation/AI-Task in der Konfiguration gewählt und mit jedem Prompt-Request gesendet (Pflichtfeld `model`).
 
 #### Input schema
 
@@ -161,6 +163,7 @@ Die Profile-Auswahl (`GET /api/profiles`) und der TTS-Stimmen-Katalog (`GET /api
   "query": "latest user message",
   "exposed_entities": "{\"floors\": [{\"id\": \"ground\", \"name\": \"Ground Floor\", \"aliases\": [], \"level\": 0, \"rooms\": [{\"id\": \"living_room\", \"name\": \"Living Room\", \"aliases\": [\"wohnzimmer\"], \"devices\": [{\"entity_id\": \"light.living_room\", \"names\": \"Living Room Light\", \"domain\": \"light\"}]}]}]}",
   "profile": "default",
+  "model": "openrouter/google/gemini-3.1-flash-lite-preview",
   "stream": true
 }
 ```
@@ -200,9 +203,9 @@ die `instructions` des Tasks landen im `query`-Feld.
 ```
 
 > [!NOTE]
-> For **conversations**: The `device_id` and `device_info` fields are only set when the conversation was initiated via a voice satellite. The `language` field contains the language code — always `"de-DE"`, the integration is fixed to German. The `agent_id` field contains the entity ID of the conversation agent. The `area` field contains the name of the room the request originated from (voice satellite), if known. The `profile` field contains the conversation profile ID selected in the configuration (e.g. "default"); the system prompt is loaded from the backend profile — there is no `system_prompt` field in the payload.
+> For **conversations**: The `device_id` and `device_info` fields are only set when the conversation was initiated via a voice satellite. The `language` field contains the language code — always `"de-DE"`, the integration is fixed to German. The `agent_id` field contains the entity ID of the conversation agent. The `area` field contains the name of the room the request originated from (voice satellite), if known. the `profile` field contains the conversation profile ID selected in the configuration (e.g. "default"); the system prompt is loaded from the backend profile — there is no `system_prompt` field in the payload. The `model` field contains the LLM model ID selected in the configuration (`GET /api/agent/models`); it is required by the backend.
 >
-> For **AI tasks**: The `instructions` of the task are sent in the `query` field. **Structured output (`structure`) and attachments (`binary_objects`) are not supported** — the response is always free text, and attachments are not forwarded to the backend. The `profile` field is sent here as well and determines the system prompt used for the task.
+> For **AI tasks**: The `instructions` of the task are sent in the `query` field. **Structured output (`structure`) and attachments (`binary_objects`) are not supported** — the response is always free text, and attachments are not forwarded to the backend. The `profile` field is sent here as well and determines the system prompt used for the task. The `model` field is sent here as well and selects the LLM model used for the task.
 >
 > **For TTS**: The `voice_id` field contains the selected voice identifier from the backend catalog (see `GET /api/tts/voices`) and is **required** — the backend rejects requests without it. The `whisper` field (boolean) is `true` when the user whispered at a voice satellite (hassmic sensor) or `tts.speak` was called with `options: {"whisper": true}`. The webhook should return audio data with an appropriate Content-Type header (e.g., "audio/wav" or "audio/mp3").
 >

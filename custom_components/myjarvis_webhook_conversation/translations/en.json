@@ -17,13 +17,25 @@
           }
         },
         "select_profile": {
-          "title": "Select profile",
-          "description": "Choose the agent profile for this conversation. The profile determines the system prompt and which tools and skills are available.",
+          "title": "Select profile and model",
+          "description": "Choose the agent profile and the LLM model for this conversation. The profile determines the system prompt and which tools and skills are available.",
           "data": {
-            "profile": "Profile"
+            "profile": "Profile",
+            "model": "LLM model"
           },
           "data_description": {
-            "profile": "Profiles are provided by the backend (GET /api/profiles)."
+            "profile": "Profiles are provided by the backend (GET /api/profiles).",
+            "model": "Models are provided by the backend from OpenRouter (GET /api/agent/models)."
+          }
+        },
+        "select_model": {
+          "title": "Select LLM model",
+          "description": "Choose the LLM model for this AI task.",
+          "data": {
+            "model": "LLM model"
+          },
+          "data_description": {
+            "model": "Models are provided by the backend from OpenRouter (GET /api/agent/models)."
           }
         },
         "auth": {
@@ -39,11 +51,15 @@
         "invalid_webhook_url": "Invalid webhook URL",
         "invalid_auth": "Invalid authentication credentials",
         "profiles_fetch_failed": "Could not load the profile list from the backend. Check the webhook URL and try again.",
+        "models_fetch_failed": "Could not load the model list from the backend. Check the webhook URL and try again.",
+        "model_required": "Please select an LLM model.",
         "unknown": "Unexpected error occurred"
       },
       "abort": {
         "entry_not_loaded": "Cannot add things while the configuration is disabled.",
         "voices_fetch_failed": "Could not load the voice list from the backend. Check the webhook URL and try again.",
+        "profiles_fetch_failed": "Could not load the profile list from the backend. Check the webhook URL and try again.",
+        "models_fetch_failed": "Could not load the model list from the backend. Check the webhook URL and try again.",
         "reconfigure_successful": "Reconfiguration successful"
       }
     },
@@ -63,6 +79,16 @@
             "auth_type": "Authentication type"
           }
         },
+        "select_model": {
+          "title": "Select LLM model",
+          "description": "Choose the LLM model for this AI task.",
+          "data": {
+            "model": "LLM model"
+          },
+          "data_description": {
+            "model": "Models are provided by the backend from OpenRouter (GET /api/agent/models)."
+          }
+        },
         "auth": {
           "title": "Authentication Configuration",
           "description": "Configure authentication for webhook requests",
@@ -75,10 +101,13 @@
       "error": {
         "invalid_webhook_url": "Invalid webhook URL",
         "invalid_auth": "Invalid authentication credentials",
+        "models_fetch_failed": "Could not load the model list from the backend. Check the webhook URL and try again.",
+        "model_required": "Please select an LLM model.",
         "unknown": "Unexpected error occurred"
       },
       "abort": {
         "entry_not_loaded": "Cannot add things while the configuration is disabled.",
+        "models_fetch_failed": "Could not load the model list from the backend. Check the webhook URL and try again.",
         "reconfigure_successful": "Reconfiguration successful"
       }
     },

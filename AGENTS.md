@@ -24,7 +24,7 @@ Dort implementieren `src/jarvis_agent/server.py` die Ziel-Endpoints `/ws/audio` 
 ## Die drei Webhook-Endpoints (Client-Seite)
 
 ### 1. Conversation / LLM-Agent (`conversation.py`)
-- POST JSON `WebhookConversationPayload` mit `query`, `messages`, `exposed_entities` (Haus-Struktur inkl. Aliases), `area`, `language`, `device_info`, `profile`. Der System-Prompt wird ausschließlich aus dem Backend-Profil geladen (kein `system_prompt`-Feld mehr im Payload).
+- POST JSON `WebhookConversationPayload` mit `query`, `messages`, `exposed_entities` (Haus-Struktur inkl. Aliases), `area`, `language`, `device_info`, `profile`, `model`. Der System-Prompt wird ausschließlich aus dem Backend-Profil geladen (kein `system_prompt`-Feld mehr im Payload). `model` ist Pflicht (OpenRouter-Katalog via `GET /api/agent/models`).
 - Antwort: JSON mit Feld `output_field` (Default `"output"`) — oder Streaming als JSON-Lines mit `{"type":"item","content":...}`.
 - Tool-Calls in der Webhook-Antwort werden **ignoriert** (Review S1): HA-Aktionen laufen ausschließlich über die MCP-Tools des my-jarvis-Backends; ein Rücklauf-Loop existiert nicht mehr.
 
